@@ -39,12 +39,6 @@ variable "alert_email" {
   default     = "baker.ali.m@gmail.com"
 }
 
-variable "profile_token_threshold" {
-  description = "Hourly input-token ceiling per inference profile before alarming. Set well above expected traffic so normal use never trips it."
-  type        = number
-  default     = 500000
-}
-
 variable "policy_engine_mode" {
   description = "LOG_ONLY records Cedar decisions without blocking; ENFORCE denies."
   type        = string

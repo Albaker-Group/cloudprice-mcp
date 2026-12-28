@@ -107,46 +107,10 @@ locals {
   }
 }
 
-resource "aws_cloudwatch_metric_alarm" "profile_token_spike" {
-  for_each = local.agent_profiles
-
-  alarm_name        = "${local.name}-${each.key}-token-spike"
-  alarm_description = "Input tokens through the ${each.key} inference profile exceeded the hourly ceiling"
-
-  namespace   = "AWS/Bedrock"
-  metric_name = "InputTokenCount"
-  statistic   = "Sum"
-  dimensions  = { ModelId = each.value }
-
-  period              = 3600
-  evaluation_periods  = 1
-  threshold           = var.profile_token_threshold
-  comparison_operator = "GreaterThanThreshold"
-  treat_missing_data  = "notBreaching"
-
-  alarm_actions = [aws_sns_topic.alerts.arn]
-  ok_actions    = [aws_sns_topic.alerts.arn]
-}
-
-resource "aws_cloudwatch_metric_alarm" "profile_throttles" {
-  for_each = local.agent_profiles
-
-  alarm_name        = "${local.name}-${each.key}-throttles"
-  alarm_description = "The ${each.key} profile is being throttled - the agent is retrying and latency is climbing"
-
-  namespace   = "AWS/Bedrock"
-  metric_name = "InvocationThrottles"
-  statistic   = "Sum"
-  dimensions  = { ModelId = each.value }
-
-  period              = 300
-  evaluation_periods  = 1
-  threshold           = 5
-  comparison_operator = "GreaterThanThreshold"
-  treat_missing_data  = "notBreaching"
-
-  alarm_actions = [aws_sns_topic.alerts.arn]
-}
+# Per-profile token-spike and throttle alarms were removed 2026-12-28 (cost: the account is past
+# CloudWatch's 10 free alarms). The account-wide bedrock-input-token-spike alarm in
+# portfolio/infra/budgets.tf now has the same 500k tokens/hour ceiling and covers both profiles;
+# throttling shows on the dashboard's "Invocations and throttles by role" panel.
 
 # Own topic rather than reaching into the portfolio's state for its ARN.
 resource "aws_sns_topic" "alerts" {
@@ -357,11 +321,7 @@ resource "aws_cloudwatch_dashboard" "agent" {
           # the cheapest way to notice. Ordered most-severe first.
           sortBy = "stateUpdatedTimestamp"
           states = ["ALARM", "INSUFFICIENT_DATA", "OK"]
-          alarms = concat(
-            [for a in aws_cloudwatch_metric_alarm.profile_token_spike : a.arn],
-            [for a in aws_cloudwatch_metric_alarm.profile_throttles : a.arn],
-            [aws_cloudwatch_metric_alarm.policy_mismatch.arn],
-          )
+          alarms = [aws_cloudwatch_metric_alarm.policy_mismatch.arn]
         }
       },
     ]
